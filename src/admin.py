@@ -7,13 +7,35 @@ from src.console import pause
 from src.console import clear_screen
 from src.config import DB_PATH, CLASS_TO_DIGIT
 from src.security import gen_salt_hash
+from src.security import sign_card_payload
 
 # class mapping to transform from a letter to a digit 
 
+# 11 payload(card) characters + 16 signature characters
 def build_barcode(site, department, emp_id, access_class, clearance) -> str:
+
+    if access_class not in CLASS_TO_DIGIT:
+        raise ValueError("Invalid access class.")
+
+    if not str(site).isdigit() or len(str(site)) != 2:
+        raise ValueError("Invalid site.")
+
+    if not str(department).isdigit() or len(str(department)) != 2:
+        raise ValueError("Invalid department.")
+
+    if not str(emp_id).isdigit() or len(str(emp_id)) != 5:
+        raise ValueError("Invalid employee ID.")
+
+    clearance = str(clearance)
+    if len(clearance) != 1 or clearance not in "12345":
+        raise ValueError("Invalid clearance")
+
     employee_class = CLASS_TO_DIGIT[access_class]
-    ready_barcode = f"{site}{department}{emp_id}{employee_class}{clearance}"
-    return ready_barcode
+    payload = f"{site}{department}{emp_id}{employee_class}{clearance}"
+
+    signature = sign_card_payload(payload)
+
+    return payload + signature
 
 def register_employee():
     clear_screen()

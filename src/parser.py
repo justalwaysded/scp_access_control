@@ -1,16 +1,36 @@
 from src.config import DIGIT_TO_CLASS
+from src.security import verify_card_payload
+
+PAYLOAD_LENGTH = 11
+SIGNATURE_LENGTH = 16
 
 def parse_barcode(raw_string) -> dict:
     clean_string = raw_string.strip()
 
-    if len(clean_string) != 11 or not clean_string.isdigit():
-        raise ValueError("Invalid barcode format. Expected 11 numeric characters.")
+    if len(clean_string) != PAYLOAD_LENGTH + SIGNATURE_LENGTH:
+        raise ValueError("Invalid barcode format. Expected 27 characters.")
+
+    payload = clean_string[:PAYLOAD_LENGTH]
+    provided_signature = clean_string[PAYLOAD_LENGTH:]
+
+    if not payload.isdigit():
+        raise ValueError("Invalid barcode format. Payload must contain 11 digits.")
+
+    if len(provided_signature) != SIGNATURE_LENGTH or any(
+            char not in "0123456789abcdefABCDEF"
+            for char in provided_signature
+        ):
+        raise ValueError("Invalid signature.")
+
+    if not verify_card_payload(payload, provided_signature):
+        raise ValueError("Invalid card signature.")
 
     site = clean_string[0:2]
     department = clean_string[2:4]
     employee = clean_string[4:9]
     class_digit = clean_string[9]
     clearance_digit = clean_string[10]
+
 
     if class_digit not in DIGIT_TO_CLASS:
         raise ValueError("Incorrect class digit.")

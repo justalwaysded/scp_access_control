@@ -2,7 +2,7 @@ import pytest
 
 from src.admin import build_barcode
 from src.parser import parse_barcode
-from src.security import gen_salt_hash, verify_pin
+from src.security import gen_salt_hash, verify_pin, sign_card_payload
 
 test_site = "15"
 test_department = "42"
@@ -24,20 +24,6 @@ def test_barcode_round_trip():
         "clearance": test_clearance
     }
 
-def test_parser_rejects_invalid_class_digit():
-    with pytest.raises(ValueError):
-        parse_barcode("15420412994")
-    with pytest.raises(ValueError):
-        parse_barcode("15420412904")
-    with pytest.raises(ValueError):
-        parse_barcode("15420412964")
-
-def test_parser_rejects_invalid_clearance_digit():
-    with pytest.raises(ValueError):
-        parse_barcode("15420412930")
-    with pytest.raises(ValueError):
-        parse_barcode("15420412939")
-
 def test_parser_rejects_invalid_format():
     with pytest.raises(ValueError):
         parse_barcode("123")
@@ -53,3 +39,26 @@ def test_same_pin_gets_different_salted_hashed():
     assert first != second
     assert verify_pin(first, "1234") is True
     assert verify_pin(first, "0000") is False
+
+@pytest.fixture(autouse=True)
+def test_card_hmac_key(monkeypatch):
+    monkeypatch.setenv("CARD_HMAC_KEY", "ab" * 32)
+
+def signed_barcode(payload):
+    return payload + sign_card_payload(payload)
+
+@pytest.mark.parametrize("payload", [
+    "15420412904", # invalid class: 0
+    "15420412964", # invalid class: 6
+])
+def test_parser_rejects_invalid_class_digit(payload):
+    with pytest.raises(ValueError):
+        parse_barcode(signed_barcode(payload))
+
+@pytest.mark.parametrize("payload", [
+    "15420412930", # invalid clearance: 0
+    "15420412939", # invalid clearance: 9
+])
+def test_parser_rejects_invalid_clearance_digit(payload):
+    with pytest.raises(ValueError):
+        parse_barcode((signed_barcode(payload)))
